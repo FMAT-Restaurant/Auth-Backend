@@ -1,0 +1,147 @@
+# Definición mínima de la API de Auth para el escaneo activo de OWASP ZAP en CI.
+# No es documentación pública: solo describe los endpoints que ZAP debe atacar.
+# Se excluyen a propósito los que romperían el escaneo (logout invalida el token,
+# DELETE /account borra al administrador y setup-admin solo funciona una vez).
+openapi: 3.0.3
+info:
+  title: FMAT Restaurant - Auth Backend (ZAP)
+  version: 1.0.0
+servers:
+  - url: http://localhost:4000
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearer: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        '200': { description: OK }
+  /api/v1/auth/setup-status:
+    get:
+      security: []
+      responses:
+        '200': { description: OK }
+  /api/v1/auth/login:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string, example: admin.zap@fmat.test }
+                password: { type: string, example: Zap#Admin-Wm4t! }
+                loginType: { type: string, enum: [STAFF, ADMIN], example: ADMIN }
+      responses:
+        '200': { description: OK }
+        '401': { description: Credenciales inválidas }
+  /api/v1/auth/refresh:
+    post:
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken: { type: string, example: invalid }
+      responses:
+        '200': { description: OK }
+        '401': { description: Token inválido }
+  /api/v1/auth/request-password-reset:
+    post:
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier]
+              properties:
+                identifier: { type: string, example: M000001 }
+      responses:
+        '200': { description: OK }
+  /api/v1/auth/me:
+    get:
+      responses:
+        '200': { description: OK }
+  /api/v1/auth/profile:
+    patch:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, lastName]
+              properties:
+                firstName: { type: string, example: Admin }
+                lastName: { type: string, example: ZAP }
+                phone: { type: string, example: '9990000000' }
+      responses:
+        '200': { description: OK }
+  /api/v1/roles:
+    get:
+      responses:
+        '200': { description: OK }
+  /api/v1/roles/catalog:
+    get:
+      responses:
+        '200': { description: OK }
+  /api/v1/roles/{code}:
+    get:
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema: { type: string, example: MESERO }
+      responses:
+        '200': { description: OK }
+  /api/v1/staff:
+    get:
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string, example: MESERO }
+        - name: isActive
+          in: query
+          schema: { type: string, example: 'true' }
+      responses:
+        '200': { description: OK }
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, lastName, roles]
+              properties:
+                firstName: { type: string, example: Mesero }
+                lastName: { type: string, example: ZAP }
+                phone: { type: string, example: '9990000000' }
+                roles:
+                  type: array
+                  items: { type: string, example: MESERO }
+      responses:
+        '201': { description: Creado }
+  /api/v1/staff/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid, example: 00000000-0000-0000-0000-000000000000 }
+      responses:
+        '200': { description: OK }
+        '404': { description: No encontrado }

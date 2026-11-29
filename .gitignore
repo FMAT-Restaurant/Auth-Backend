@@ -34,3 +34,7 @@ Thumbs.db
 # Docker
 .docker/
 .neon
+
+# Reportes de pruebas de CI (Newman / k6)
+newman/
+k6-summary.json
