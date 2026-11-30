@@ -8,22 +8,27 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { IsPersonName } from '../../common/validation/name.validation';
 import { NoSurroundingWhitespace } from '../../common/validation/password.validation';
+import { IsPhone } from '../../common/validation/phone.validation';
 
 export class CreateStaffDto {
   @IsString()
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
   @MaxLength(100, { message: 'El nombre no puede exceder 100 caracteres' })
+  @IsPersonName()
   firstName: string;
 
   @IsString()
   @IsNotEmpty({ message: 'El apellido es obligatorio' })
   @MaxLength(100, { message: 'El apellido no puede exceder 100 caracteres' })
+  @IsPersonName()
   lastName: string;
 
   @IsString()
   @IsOptional()
   @MaxLength(30, { message: 'El teléfono no puede exceder 30 caracteres' })
+  @IsPhone()
   phone?: string;
 
   @IsArray({ message: 'Los roles deben ser proporcionados en un arreglo' })

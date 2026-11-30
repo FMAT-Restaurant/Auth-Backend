@@ -1,14 +1,17 @@
 import { ArrayMaxSize, IsArray, IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsPersonName } from '../../common/validation/name.validation';
 
 export class UpdateStaffDto {
   @IsString()
   @IsOptional()
   @MaxLength(100, { message: 'El nombre no puede exceder 100 caracteres' })
+  @IsPersonName()
   firstName?: string;
 
   @IsString()
   @IsOptional()
   @MaxLength(100, { message: 'El apellido no puede exceder 100 caracteres' })
+  @IsPersonName()
   lastName?: string;
 
   @IsArray()

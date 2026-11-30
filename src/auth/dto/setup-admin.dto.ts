@@ -1,4 +1,5 @@
 import { IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsPersonName } from '../../common/validation/name.validation';
 import { IsStrongPassword } from '../../common/validation/password.validation';
 
 export class SetupAdminDto {
@@ -14,10 +15,12 @@ export class SetupAdminDto {
   @IsString()
   @IsOptional()
   @MaxLength(100, { message: 'El nombre no puede exceder 100 caracteres' })
+  @IsPersonName()
   firstName?: string;
 
   @IsString()
   @IsOptional()
   @MaxLength(100, { message: 'Los apellidos no pueden exceder 100 caracteres' })
+  @IsPersonName()
   lastName?: string;
 }

@@ -3,6 +3,7 @@ import { validateSync } from 'class-validator';
 import { validateStrongPassword } from './password.validation';
 import { ChangePasswordDto } from '../../auth/dto/change-password.dto';
 import { SetupAdminDto } from '../../auth/dto/setup-admin.dto';
+import { UpdateProfileDto } from '../../auth/dto/update-profile.dto';
 import { CreateStaffDto } from '../../staff/dto/create-staff.dto';
 import { ResetPasswordDto } from '../../staff/dto/reset-password.dto';
 
@@ -127,6 +128,75 @@ describe('[SEC #19] Límites de longitud en los DTO', () => {
         'phone',
       ),
     ).not.toHaveLength(0);
+  });
+
+  it('acepta teléfonos con formatos comunes o vacíos', () => {
+    for (const phone of ['', '9991234567', '+52 999 123 4567', '(999) 123-45-67', '999.123.4567']) {
+      expect(
+        errorsFor(
+          CreateStaffDto,
+          { firstName: 'A', lastName: 'B', roles: ['MESERO'], phone },
+          'phone',
+        ),
+      ).toHaveLength(0);
+      expect(
+        errorsFor(UpdateProfileDto, { firstName: 'A', lastName: 'B', phone }, 'phone'),
+      ).toHaveLength(0);
+    }
+  });
+
+  it('rechaza teléfonos con texto, HTML o muy pocos dígitos', () => {
+    for (const phone of [
+      '<script>alert(1);</script>',
+      'profile',
+      '../../etc/passwd',
+      '123',
+      '99912345\u0000',
+    ]) {
+      expect(
+        errorsFor(
+          CreateStaffDto,
+          { firstName: 'A', lastName: 'B', roles: ['MESERO'], phone },
+          'phone',
+        ),
+      ).not.toHaveLength(0);
+      expect(
+        errorsFor(UpdateProfileDto, { firstName: 'A', lastName: 'B', phone }, 'phone'),
+      ).not.toHaveLength(0);
+    }
+  });
+
+  it('acepta nombres con acentos, apóstrofos y guiones', () => {
+    for (const name of ['José María', "O'Connor", 'Pérez-Núñez', 'Ñandú']) {
+      expect(
+        errorsFor(
+          CreateStaffDto,
+          { firstName: name, lastName: name, roles: ['MESERO'] },
+          'firstName',
+        ),
+      ).toHaveLength(0);
+      expect(
+        errorsFor(UpdateProfileDto, { firstName: name, lastName: name }, 'lastName'),
+      ).toHaveLength(0);
+    }
+  });
+
+  it('rechaza nombres con HTML (< o >)', () => {
+    for (const name of ['<script>alert(1);</script>', 'Juan<b>', 'a > b']) {
+      expect(
+        errorsFor(
+          CreateStaffDto,
+          { firstName: name, lastName: 'B', roles: ['MESERO'] },
+          'firstName',
+        ),
+      ).not.toHaveLength(0);
+      expect(
+        errorsFor(UpdateProfileDto, { firstName: 'A', lastName: name }, 'lastName'),
+      ).not.toHaveLength(0);
+      expect(
+        errorsFor(SetupAdminDto, { email: 'a@b.co', password: 'x', firstName: name }, 'firstName'),
+      ).not.toHaveLength(0);
+    }
   });
 
   it('rechaza códigos de rol de más de 50 caracteres', () => {

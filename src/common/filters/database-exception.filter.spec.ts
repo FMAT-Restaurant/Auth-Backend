@@ -24,6 +24,12 @@ describe('[SEC #19] DatabaseExceptionFilter', () => {
     expect(body.message).toBe('Uno de los valores es demasiado largo');
   });
 
+  it('un byte nulo en el texto responde 400 en vez de 500', () => {
+    const { status, body } = run('22021');
+    expect(status).toHaveBeenCalledWith(400);
+    expect(body.message).toBe('Uno de los valores contiene caracteres no permitidos');
+  });
+
   it('un registro duplicado responde 409', () => {
     expect(run('23505').status).toHaveBeenCalledWith(409);
   });
