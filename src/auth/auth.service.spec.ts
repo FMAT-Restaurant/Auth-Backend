@@ -653,8 +653,11 @@ describe('AuthService', () => {
   describe('refresh, logout y getMe', () => {
     it('debería renovar tokens con un refreshToken válido', async () => {
       refreshTokenRepo.findOne.mockResolvedValue({
+        id: 'rt-old',
+        userId: 'usr-1',
         tokenHash: 'hash',
         isRevoked: false,
+        rotatedAt: null,
         expiresAt: new Date(Date.now() + 60000),
         user: {
           id: 'usr-1',
@@ -665,8 +668,14 @@ describe('AuthService', () => {
         },
       });
 
+      refreshTokenRepo.update.mockResolvedValueOnce({ affected: 1 });
+
       const result = await service.refresh({ refreshToken: 'raw-token' });
       expect(result).toHaveProperty('accessToken', 'mock-jwt-token');
+      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
+        { id: 'rt-old', isRevoked: false },
+        expect.objectContaining({ isRevoked: true, rotatedAt: expect.any(Date) }),
+      );
       expect(refreshTokenRepo.save).toHaveBeenCalled();
     });
 
@@ -675,6 +684,89 @@ describe('AuthService', () => {
       await expect(service.refresh({ refreshToken: 'invalid' })).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+
+    const activeUser = {
+      id: 'usr-1',
+      isActive: true,
+      passwordStatus: PasswordStatus.ACTIVE,
+      roles: [],
+      staffProfile: { staffId: 'M000001' },
+    };
+
+    it('rechaza sin emitir tokens si otra petición canjeó el token en paralelo', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue({
+        id: 'rt-old',
+        userId: 'usr-1',
+        isRevoked: false,
+        rotatedAt: null,
+        expiresAt: new Date(Date.now() + 60000),
+        user: activeUser,
+      });
+      refreshTokenRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.refresh({ refreshToken: 'raw-token' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+      expect(refreshTokenRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('revoca todas las sesiones si se reutiliza un token ya rotado', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue({
+        id: 'rt-old',
+        userId: 'usr-1',
+        isRevoked: true,
+        rotatedAt: new Date(Date.now() - 60_000),
+        expiresAt: new Date(Date.now() + 60000),
+        user: activeUser,
+      });
+
+      await expect(service.refresh({ refreshToken: 'stolen' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(refreshTokenRepo.update).toHaveBeenCalledWith(
+        { userId: 'usr-1', isRevoked: false },
+        { isRevoked: true },
+      );
+      expect(userRepo.increment).toHaveBeenCalledWith({ id: 'usr-1' }, 'tokenVersion', 1);
+      expect(auditLogRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'REFRESH_TOKEN_REUSE_DETECTED' }),
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it('dentro del margen de gracia solo rechaza, sin revocar las sesiones', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue({
+        id: 'rt-old',
+        userId: 'usr-1',
+        isRevoked: true,
+        rotatedAt: new Date(Date.now() - 1_000),
+        expiresAt: new Date(Date.now() + 60000),
+        user: activeUser,
+      });
+
+      await expect(service.refresh({ refreshToken: 'raw-token' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(refreshTokenRepo.update).not.toHaveBeenCalled();
+      expect(userRepo.increment).not.toHaveBeenCalled();
+    });
+
+    it('un token revocado por logout no dispara la detección de reutilización', async () => {
+      refreshTokenRepo.findOne.mockResolvedValue({
+        id: 'rt-old',
+        userId: 'usr-1',
+        isRevoked: true,
+        rotatedAt: null,
+        expiresAt: new Date(Date.now() + 60000),
+        user: activeUser,
+      });
+
+      await expect(service.refresh({ refreshToken: 'raw-token' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(userRepo.increment).not.toHaveBeenCalled();
     });
 
     it('debería cerrar sesión y revocar refresh tokens', async () => {

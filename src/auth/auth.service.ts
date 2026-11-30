@@ -33,6 +33,12 @@ const DEFAULT_REFRESH_TOKEN_TTL_DAYS = 7;
 const MAX_REFRESH_TOKEN_TTL_DAYS = 14;
 
 /**
+ * Margen tras rotar un refresh token durante el cual volver a presentarlo no se
+ * considera robo, sino una carrera entre pestañas que comparten la misma cookie.
+ */
+export const REFRESH_TOKEN_REUSE_GRACE_MS = 10_000;
+
+/**
  * Vida del refresh token en milisegundos (REFRESH_TOKEN_TTL_DAYS, 7 días por
  * defecto). El frontend guarda la sesión en localStorage (Auth-Frontend #6), así
  * que una vida corta limita lo que puede hacer alguien que llegue a robarla.
@@ -307,19 +313,37 @@ export class AuthService {
     if (!dto.refreshToken) {
       throw new UnauthorizedException('Refresh token inválido o expirado');
     }
+    const invalid = () => new UnauthorizedException('Refresh token inválido o expirado');
     const tokenHash = this.hashToken(dto.refreshToken);
 
+    // Se busca sin filtrar por isRevoked para poder reconocer un token ya rotado.
     const record = await this.refreshTokenRepo.findOne({
-      where: { tokenHash, isRevoked: false },
+      where: { tokenHash },
       relations: ['user', 'user.roles', 'user.staffProfile'],
     });
 
-    if (!record || record.expiresAt < new Date()) {
-      throw new UnauthorizedException('Refresh token inválido o expirado');
+    if (!record) {
+      throw invalid();
     }
 
-    record.isRevoked = true;
-    await this.refreshTokenRepo.save(record);
+    if (record.rotatedAt) {
+      await this.handleRefreshTokenReuse(record.userId, record.rotatedAt);
+      throw invalid();
+    }
+
+    if (record.isRevoked || record.expiresAt < new Date()) {
+      throw invalid();
+    }
+
+    // Canje atómico: solo una petición puede pasar el token de no revocado a
+    // revocado. Si otra lo canjeó en paralelo, `affected` es 0 y esta se rechaza.
+    const claimed = await this.refreshTokenRepo.update(
+      { id: record.id, isRevoked: false },
+      { isRevoked: true, rotatedAt: new Date() },
+    );
+    if (!claimed.affected) {
+      throw invalid();
+    }
 
     const user = record.user;
     if (!user?.isActive) {
@@ -330,6 +354,24 @@ export class AuthService {
     const mustChangePassword = user.passwordStatus === PasswordStatus.TEMPORARY;
 
     return this.generateTokens(user, staffId, mustChangePassword);
+  }
+
+  /**
+   * Alguien presentó un refresh token que ya se había canjeado. Fuera del margen
+   * de gracia se asume robo: se revocan todos los refresh tokens del usuario y se
+   * invalidan sus access tokens, de modo que tanto el atacante como la víctima
+   * tienen que volver a iniciar sesión. Dentro del margen se trata como una
+   * carrera benigna (p. ej. dos pestañas renovando a la vez) y solo se rechaza.
+   */
+  private async handleRefreshTokenReuse(userId: string, rotatedAt: Date) {
+    if (Date.now() - rotatedAt.getTime() <= REFRESH_TOKEN_REUSE_GRACE_MS) {
+      return;
+    }
+    await this.refreshTokenRepo.update({ userId, isRevoked: false }, { isRevoked: true });
+    await this.userRepo.increment({ id: userId }, 'tokenVersion', 1);
+    await this.logAudit(userId, 'REFRESH_TOKEN_REUSE_DETECTED', {
+      rotatedAt: rotatedAt.toISOString(),
+    });
   }
 
   async logout(userId: string) {
