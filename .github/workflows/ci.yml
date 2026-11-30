@@ -88,9 +88,164 @@ jobs:
         with:
           args: '❌ Tests fallidos en Auth-Backend [${{ github.ref_name }}] por ${{ github.actor }}'
 
+  # ---------------------------------------------------------------------------
+  # Pruebas de API (Postman / Newman) contra la API real y un Postgres efímero.
+  # ---------------------------------------------------------------------------
+  api-tests:
+    name: API Tests (Postman/Newman)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fmat_auth
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fmat_auth"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start Auth API
+        uses: ./.github/actions/start-auth-api
+
+      - name: Run Postman collection with Newman
+        run: |
+          npx --yes -p newman@6.2.3 -p newman-reporter-htmlextra@1.23.1 newman run \
+            postman/auth-backend.postman_collection.json \
+            --env-var "baseUrl=${API_BASE_URL}" \
+            --reporters cli,htmlextra,junit \
+            --reporter-htmlextra-export newman/report.html \
+            --reporter-junit-export newman/junit.xml
+
+      - name: Upload Newman report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-report
+          path: newman/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Show API logs on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/auth-api.log" || true
+
+  # ---------------------------------------------------------------------------
+  # Prueba de carga (Grafana k6). Falla si no se cumplen los thresholds.
+  # ---------------------------------------------------------------------------
+  load-test:
+    name: Load Test (Grafana k6)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fmat_auth
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fmat_auth"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start Auth API
+        uses: ./.github/actions/start-auth-api
+
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 load test
+        run: k6 run -e BASE_URL="${API_BASE_URL}" -e LOAD_DURATION=1m k6/auth-load.js
+
+      - name: Upload k6 summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-summary
+          path: k6-summary.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Show API logs on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/auth-api.log" || true
+
+  # ---------------------------------------------------------------------------
+  # DAST con OWASP ZAP (API scan sobre .zap/openapi.yaml, autenticado).
+  # Informativo: publica el reporte sin romper el pipeline. Para volverlo
+  # bloqueante, pon fail_action: true y ajusta .zap/rules.tsv.
+  # ---------------------------------------------------------------------------
+  security-scan:
+    name: Security Scan (OWASP ZAP)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fmat_auth
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fmat_auth"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start Auth API
+        uses: ./.github/actions/start-auth-api
+
+      - name: Create admin and get access token for ZAP
+        run: |
+          token="$(curl -fsS -X POST "${API_BASE_URL}/api/v1/auth/setup-admin" \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"admin.zap@fmat.test","password":"Zap#Admin-Wm4t!"}' | jq -r .accessToken)"
+          test -n "$token" && test "$token" != "null"
+          echo "::add-mask::$token"
+          {
+            echo "ZAP_AUTH_HEADER=Authorization"
+            echo "ZAP_AUTH_HEADER_VALUE=Bearer $token"
+            echo "ZAP_AUTH_HEADER_SITE=localhost"
+          } >> "$GITHUB_ENV"
+
+      - name: OWASP ZAP API scan
+        uses: zaproxy/action-api-scan@v0.10.0
+        with:
+          target: /zap/wrk/.zap/openapi.yaml
+          format: openapi
+          rules_file_name: .zap/rules.tsv
+          cmd_options: '-a'
+          fail_action: false
+          allow_issue_writing: false
+          artifact_name: zap-api-report
+
+      - name: Show API logs on failure
+        if: failure()
+        run: cat "$RUNNER_TEMP/auth-api.log" || true
+
   build-and-push:
     name: Build and Push Docker Image
-    needs: [test]
+    needs: [test, api-tests, load-test, security-scan]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:

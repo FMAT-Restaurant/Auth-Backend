@@ -1,0 +1,66 @@
+name: Start Auth API
+description: >
+  Compila y levanta Auth-Backend en segundo plano (puerto 4000) contra el
+  Postgres del job y espera a que /health responda. Lo usan los jobs de
+  pruebas de API (Newman), carga (k6) y seguridad (OWASP ZAP).
+
+inputs:
+  database-url:
+    description: Cadena de conexión a Postgres
+    default: postgresql://postgres:postgres@localhost:5432/fmat_auth
+  port:
+    description: Puerto HTTP de la API
+    default: '4000'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 20.x
+        cache: npm
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+
+    - name: Build project
+      shell: bash
+      run: npm run build
+
+    # Secreto efímero por ejecución: nunca se usa uno fijo ni uno de producción.
+    - name: Generate ephemeral JWT secret
+      shell: bash
+      run: |
+        secret="$(openssl rand -hex 32)"
+        echo "::add-mask::$secret"
+        echo "JWT_SECRET=$secret" >> "$GITHUB_ENV"
+
+    - name: Start API in background
+      shell: bash
+      env:
+        PORT: ${{ inputs.port }}
+        NODE_ENV: test
+        DATABASE_URL: ${{ inputs.database-url }}
+        RABBITMQ_URL: ''
+        # Límites altos: las pruebas de carga y el escaneo no deben chocar con el throttling.
+        AUTH_RATE_LIMIT: '100000'
+        AUTH_IDENTIFIER_RATE_LIMIT: '100000'
+      run: |
+        nohup node dist/main.js > "$RUNNER_TEMP/auth-api.log" 2>&1 &
+        echo "API_BASE_URL=http://localhost:${PORT}" >> "$GITHUB_ENV"
+
+    - name: Wait for API health
+      shell: bash
+      run: |
+        for i in $(seq 1 60); do
+          if curl -fsS "http://localhost:${{ inputs.port }}/health" >/dev/null; then
+            echo "Auth API lista"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "La API no respondió en /health"
+        cat "$RUNNER_TEMP/auth-api.log"
+        exit 1

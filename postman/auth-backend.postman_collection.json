@@ -1,0 +1,473 @@
+{
+  "info": {
+    "name": "FMAT Restaurant - Auth Backend",
+    "description": "Pruebas de contrato de la API de Auth. Se ejecutan con Newman en CI contra una base de datos vacía: el orden importa (setup → login → staff → refresh → logout).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4000" },
+    { "key": "adminEmail", "value": "admin.ci@fmat.test" },
+    { "key": "adminPassword", "value": "Ci#Admin-Kx7q!" },
+    { "key": "staffPassword", "value": "Temp#Staff-9w" }
+  ],
+  "item": [
+    {
+      "name": "01 Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Servicio saludable', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('healthy');",
+                  "  pm.expect(body.dependencies.rabbitmq).to.eql('disabled');",
+                  "});",
+                  "pm.test('Cabeceras de seguridad (helmet)', () => {",
+                  "  pm.response.to.have.header('X-Content-Type-Options', 'nosniff');",
+                  "  pm.expect(pm.response.headers.has('X-Powered-By')).to.be.false;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "GET /api/v1/auth/setup-status (sin configurar)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Base vacía: configured = false', () => pm.expect(pm.response.json().configured).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/setup-status" }
+        }
+      ]
+    },
+    {
+      "name": "02 Setup admin",
+      "item": [
+        {
+          "name": "POST setup-admin con contraseña débil → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('400 Bad Request', () => pm.response.to.have.status(400));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"12345678\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/setup-admin"
+          }
+        },
+        {
+          "name": "POST setup-admin → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve tokens y usuario ADMINISTRADOR', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string');",
+                  "  pm.expect(body.tokenType).to.eql('Bearer');",
+                  "  pm.expect(body.user.staffId).to.eql('ADM000001');",
+                  "  pm.expect(body.user.roles).to.include('ADMINISTRADOR');",
+                  "});",
+                  "pm.test('No expone el hash de la contraseña', () => pm.expect(pm.response.text()).to.not.include('passwordHash'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"firstName\": \"Admin\",\n  \"lastName\": \"CI\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/setup-admin"
+          }
+        },
+        {
+          "name": "POST setup-admin repetido → 409",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('409 Conflict', () => pm.response.to.have.status(409));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"otro.admin@fmat.test\",\n  \"password\": \"{{adminPassword}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/setup-admin"
+          }
+        },
+        {
+          "name": "GET setup-status (configurado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('configured = true', () => pm.expect(pm.response.json().configured).to.be.true);"] }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/setup-status" }
+        }
+      ]
+    },
+    {
+      "name": "03 Login",
+      "item": [
+        {
+          "name": "POST login con contraseña incorrecta → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{adminEmail}}\",\n  \"password\": \"Incorrecta#99x\",\n  \"loginType\": \"ADMIN\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "POST login ADMIN con Staff ID → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"ADM000001\",\n  \"password\": \"{{adminPassword}}\",\n  \"loginType\": \"ADMIN\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "POST login ADMIN → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve access y refresh token', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string');",
+                  "  pm.expect(body.refreshToken).to.be.a('string');",
+                  "  pm.expect(body.expiresIn).to.eql(900);",
+                  "  pm.expect(body.mustChangePassword).to.be.false;",
+                  "});",
+                  "pm.test('El access token trae iss y aud esperados', () => {",
+                  "  const payload = JSON.parse(atob(body.accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));",
+                  "  pm.expect(payload.iss).to.eql('urn:fmat:restaurant:auth');",
+                  "  pm.expect(payload.aud).to.eql('urn:fmat:restaurant');",
+                  "});",
+                  "pm.test('Envía la cookie HttpOnly del refresh token', () => {",
+                  "  const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "  pm.expect(cookie).to.include('fmat_refresh_token=');",
+                  "  pm.expect(cookie).to.include('HttpOnly');",
+                  "});",
+                  "pm.collectionVariables.set('adminToken', body.accessToken);",
+                  "pm.collectionVariables.set('adminRefreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"loginType\": \"ADMIN\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "GET /me sin token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+        },
+        {
+          "name": "GET /me con token manipulado → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}x" }],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        },
+        {
+          "name": "GET /me → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Perfil del administrador', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.email).to.eql(pm.collectionVariables.get('adminEmail'));",
+                  "  pm.expect(body.roles).to.include('ADMINISTRADOR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Roles y personal",
+      "item": [
+        {
+          "name": "GET /roles/catalog → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Catálogo no vacío', () => pm.expect(pm.response.json()).to.not.be.empty);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/roles/catalog"
+          }
+        },
+        {
+          "name": "GET /roles → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Incluye los roles sembrados', () => {",
+                  "  const codes = pm.response.json().map((r) => r.code);",
+                  "  pm.expect(codes).to.include.members(['ADMINISTRADOR', 'MESERO']);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/roles"
+          }
+        },
+        {
+          "name": "POST /staff con rol inexistente → 4xx",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('Rechaza roles no asignables', () => pm.expect(pm.response.code).to.be.within(400, 404));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"firstName\": \"Rol\",\n  \"lastName\": \"Invalido\",\n  \"roles\": [\"NO_EXISTE\"]\n}" },
+            "url": "{{baseUrl}}/api/v1/staff"
+          }
+        },
+        {
+          "name": "POST /staff → 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Genera Staff ID de mesero', () => pm.expect(body.staffId).to.match(/^M\\d{6}$/));",
+                  "pm.test('Cuenta con contraseña temporal', () => pm.expect(body.user.passwordStatus).to.eql('TEMPORARY'));",
+                  "pm.collectionVariables.set('staffUserId', body.user.id);",
+                  "pm.collectionVariables.set('staffId', body.staffId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"firstName\": \"Mesero\",\n  \"lastName\": \"CI\",\n  \"roles\": [\"MESERO\"],\n  \"initialPassword\": \"{{staffPassword}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/staff"
+          }
+        },
+        {
+          "name": "GET /staff → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Lista al mesero creado sin contraseña temporal', () => {",
+                  "  const staff = pm.response.json().find((s) => s.staffId === pm.collectionVariables.get('staffId'));",
+                  "  pm.expect(staff).to.exist;",
+                  "  pm.expect(staff.temporaryPassword ?? null).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/staff"
+          }
+        },
+        {
+          "name": "POST login STAFF con contraseña temporal → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Exige cambio de contraseña', () => pm.expect(body.mustChangePassword).to.be.true);",
+                  "pm.collectionVariables.set('staffToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"{{staffId}}\",\n  \"password\": \"{{staffPassword}}\",\n  \"loginType\": \"STAFF\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "GET /staff como mesero → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('403 Forbidden', () => pm.response.to.have.status(403));"] }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{staffToken}}" }],
+            "url": "{{baseUrl}}/api/v1/staff"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Sesión",
+      "item": [
+        {
+          "name": "POST refresh → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Rota el refresh token', () => {",
+                  "  pm.expect(body.refreshToken).to.be.a('string');",
+                  "  pm.expect(body.refreshToken).to.not.eql(pm.collectionVariables.get('adminRefreshToken'));",
+                  "});",
+                  "pm.collectionVariables.set('adminToken', body.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{adminRefreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          }
+        },
+        {
+          "name": "POST refresh con token ya canjeado → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{adminRefreshToken}}\"\n}" },
+            "url": "{{baseUrl}}/api/v1/auth/refresh"
+          }
+        },
+        {
+          "name": "POST logout → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('200 OK', () => pm.response.to.have.status(200));"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/auth/logout"
+          }
+        },
+        {
+          "name": "GET /me tras logout → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["pm.test('El access token queda invalidado', () => pm.response.to.have.status(401));"] }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/v1/auth/me"
+          }
+        }
+      ]
+    }
+  ]
+}
