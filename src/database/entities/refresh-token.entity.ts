@@ -29,6 +29,14 @@ export class RefreshToken {
   @Column({ type: 'boolean', default: false })
   isRevoked: boolean;
 
+  /**
+   * Momento en que el token se canjeó en /auth/refresh y se sustituyó por otro.
+   * Distingue un token ya rotado (presentarlo de nuevo indica robo) de uno
+   * revocado por logout o cambio de contraseña.
+   */
+  @Column({ type: 'timestamp', nullable: true })
+  rotatedAt: Date | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }

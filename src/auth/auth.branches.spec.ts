@@ -118,13 +118,21 @@ describe('AuthService: ramas de error y casos borde', () => {
 
   it('refresh con un usuario desactivado responde 401 y revoca el token usado', async () => {
     const record = {
+      id: 'rt-1',
+      userId: 'u1',
       isRevoked: false,
+      rotatedAt: null,
       expiresAt: new Date(Date.now() + 60_000),
       user: { id: 'u1', isActive: false },
     };
     refreshTokenRepo.findOne.mockResolvedValue(record);
+    refreshTokenRepo.update.mockResolvedValueOnce({ affected: 1 });
     await expect(service.refresh({ refreshToken: 'r' })).rejects.toThrow('Usuario inactivo');
-    expect(record.isRevoked).toBe(true);
+    // El token se canjea (revoca) de forma atómica antes de revisar al usuario.
+    expect(refreshTokenRepo.update).toHaveBeenCalledWith(
+      { id: 'rt-1', isRevoked: false },
+      expect.objectContaining({ isRevoked: true }),
+    );
   });
 
   it('updateProfile del admin sin perfil crea uno con otro Staff ID si el siguiente ya existe', async () => {
