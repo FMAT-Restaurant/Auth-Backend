@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, SelectQueryBuilder } from 'typeorm';
+import { Repository, In, Like, SelectQueryBuilder } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { BCRYPT_COST } from '../common/constants/security.constant';
 import * as crypto from 'node:crypto';
@@ -499,8 +499,16 @@ export class StaffService {
     }
   }
 
+  /**
+   * Consecutivo por prefijo (OBS-M-01): el primer colaborador con prefijo E es
+   * E000001 aunque ya existan perfiles con otros prefijos. Solo cuenta los ids de la forma
+   * prefijo + 6 dígitos (no ADM000001 para el prefijo A). Si un número ya está
+   * ocupado (p. ej., tras bajas), se prueba con el siguiente.
+   */
   private async generateUniqueStaffId(prefix: string): Promise<string> {
-    const count = await this.staffProfileRepo.count();
+    const count = await this.staffProfileRepo.count({
+      where: { staffId: Like(`${prefix}${'_'.repeat(6)}`) },
+    });
     let sequence = count + 1;
     let candidate = `${prefix}${String(sequence).padStart(6, '0')}`;
 

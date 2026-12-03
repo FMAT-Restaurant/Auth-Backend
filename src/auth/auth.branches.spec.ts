@@ -7,7 +7,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { DataSource } from 'typeorm';
+import { DataSource, Like } from 'typeorm';
 import { BadRequestException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import * as bcrypt from 'bcrypt';
@@ -145,6 +145,9 @@ describe('AuthService: ramas de error y casos borde', () => {
     const created = staffProfileRepo.create.mock.calls[0][0];
     expect(created.staffId).toMatch(/^ADM\d{6}$/);
     expect(created.staffId).not.toBe('ADM000001');
+    expect(staffProfileRepo.count).toHaveBeenCalledWith({
+      where: { staffId: Like('ADM______') },
+    });
     expect(created).toEqual(
       expect.objectContaining({ firstName: 'Ana', lastName: 'Ruiz', phone: '' }),
     );
