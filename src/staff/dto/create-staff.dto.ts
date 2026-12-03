@@ -17,13 +17,13 @@ export class CreateStaffDto {
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
   @MaxLength(100, { message: 'El nombre no puede exceder 100 caracteres' })
   @IsPersonName()
-  firstName: string;
+  firstName!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'El apellido es obligatorio' })
   @MaxLength(100, { message: 'El apellido no puede exceder 100 caracteres' })
   @IsPersonName()
-  lastName: string;
+  lastName!: string;
 
   @IsString()
   @IsOptional()
@@ -36,7 +36,7 @@ export class CreateStaffDto {
   @ArrayMaxSize(10, { message: 'No se pueden asignar más de 10 roles' })
   @IsString({ each: true, message: 'Cada rol debe ser una clave o código de rol válido' })
   @MaxLength(50, { each: true, message: 'Cada código de rol puede tener hasta 50 caracteres' })
-  roles: string[];
+  roles!: string[];
 
   @IsString()
   @IsOptional()

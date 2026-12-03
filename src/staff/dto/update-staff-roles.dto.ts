@@ -6,5 +6,5 @@ export class UpdateStaffRolesDto {
   @ArrayMaxSize(10, { message: 'No se pueden asignar más de 10 roles' })
   @IsString({ each: true, message: 'Cada rol debe ser una clave o código de rol válido' })
   @MaxLength(50, { each: true, message: 'Cada código de rol puede tener hasta 50 caracteres' })
-  roles: string[];
+  roles!: string[];
 }

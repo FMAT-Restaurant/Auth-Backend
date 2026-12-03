@@ -6,11 +6,11 @@ export class SetupAdminDto {
   @IsEmail({}, { message: 'Debe proporcionar un correo electrónico válido' })
   @IsNotEmpty({ message: 'El correo electrónico del administrador es obligatorio' })
   @MaxLength(150, { message: 'El correo es demasiado largo' })
-  email: string;
+  email!: string;
 
   @IsString()
   @IsStrongPassword()
-  password: string;
+  password!: string;
 
   @IsString()
   @IsOptional()
