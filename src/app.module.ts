@@ -6,7 +6,6 @@ import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { StaffModule } from './staff/staff.module';
 import { RolesModule } from './roles/roles.module';
-import { EventsModule } from './events/events.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { validateEnv } from './common/config/env.validation';
@@ -27,7 +26,6 @@ import { buildAuthThrottlers } from './common/security/rate-limit.config';
     AuthModule,
     StaffModule,
     RolesModule,
-    EventsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
