@@ -43,7 +43,6 @@ runs:
         PORT: ${{ inputs.port }}
         NODE_ENV: test
         DATABASE_URL: ${{ inputs.database-url }}
-        RABBITMQ_URL: ''
         # Límites altos: las pruebas de carga y el escaneo no deben chocar con el throttling.
         AUTH_RATE_LIMIT: '100000'
         AUTH_IDENTIFIER_RATE_LIMIT: '100000'

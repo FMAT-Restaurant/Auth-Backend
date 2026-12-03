@@ -12,7 +12,6 @@ import { StaffProfile } from '../database/entities/staff-profile.entity';
 import { Role, RoleEnum } from '../database/entities/role.entity';
 import { RefreshToken } from '../database/entities/refresh-token.entity';
 import { AuditLog } from '../database/entities/audit-log.entity';
-import { EventsService } from '../events/events.service';
 
 type Mock = jest.Mock;
 
@@ -55,10 +54,6 @@ describe('StaffService: ramas adicionales', () => {
         {
           provide: getRepositoryToken(AuditLog),
           useValue: { create: jest.fn((e) => e), save: jest.fn().mockResolvedValue({}) },
-        },
-        {
-          provide: EventsService,
-          useValue: { publishStaffCreated: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();

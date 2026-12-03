@@ -10,7 +10,6 @@ import { StaffProfile } from '../database/entities/staff-profile.entity';
 import { Role, RoleEnum } from '../database/entities/role.entity';
 import { RefreshToken } from '../database/entities/refresh-token.entity';
 import { AuditLog } from '../database/entities/audit-log.entity';
-import { EventsService } from '../events/events.service';
 import { getAuditRequestMetadata } from '../common/audit/request-context';
 
 import { CreateStaffDto } from './dto/create-staff.dto';
@@ -32,7 +31,6 @@ export class StaffService {
     private readonly refreshTokenRepo: Repository<RefreshToken>,
     @InjectRepository(AuditLog)
     private readonly auditLogRepo: Repository<AuditLog>,
-    private readonly eventsService: EventsService,
   ) {}
 
   async createStaff(dto: CreateStaffDto) {
@@ -69,16 +67,6 @@ export class StaffService {
     await this.staffProfileRepo.save(profile);
 
     user.staffProfile = profile;
-
-    // 6. Publicar evento a RabbitMQ (REQ-AUTH-017)
-    await this.eventsService.publishStaffCreated({
-      userId: user.id,
-      staffId,
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      roles: roleEntities.map((r) => r.code),
-      isActive: true,
-    });
 
     // Nunca se registra la contraseña temporal, solo quién creó a quién.
     await this.logAudit(null, 'STAFF_CREATED', {
@@ -211,16 +199,6 @@ export class StaffService {
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await this.userRepo.save(user);
 
-    // Publicar evento RabbitMQ
-    await this.eventsService.publishStaffRolesUpdated({
-      userId: user.id,
-      staffId: user.staffProfile?.staffId || '',
-      firstName: user.staffProfile?.firstName || '',
-      lastName: user.staffProfile?.lastName || '',
-      roles: roleEntities.map((r) => r.code),
-      isActive: user.isActive,
-    });
-
     await this.logAudit(null, 'STAFF_ROLES_UPDATED', {
       targetUserId: user.id,
       staffId: user.staffProfile?.staffId,
@@ -263,16 +241,6 @@ export class StaffService {
         { isRevoked: true },
       );
     }
-
-    // Publicar evento RabbitMQ
-    await this.eventsService.publishStaffStatusChanged({
-      userId: user.id,
-      staffId: user.staffProfile?.staffId || '',
-      firstName: user.staffProfile?.firstName || '',
-      lastName: user.staffProfile?.lastName || '',
-      roles: user.roles ? user.roles.map((r) => r.code) : [],
-      isActive: user.isActive,
-    });
 
     // Desactivar revoca las sesiones del empleado: queda registrado quién lo hizo.
     await this.logAudit(null, 'STAFF_STATUS_CHANGED', {
@@ -372,12 +340,6 @@ export class StaffService {
 
     // 3. Eliminar usuario
     await this.userRepo.delete({ id: userId });
-
-    // 4. Publicar evento a RabbitMQ
-    await this.eventsService.publishStaffDeleted({
-      userId,
-      staffId,
-    });
 
     await this.logAudit(null, 'STAFF_DELETED', { targetUserId: userId, staffId });
 

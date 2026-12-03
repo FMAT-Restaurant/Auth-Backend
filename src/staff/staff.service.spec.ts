@@ -8,7 +8,6 @@ import { StaffProfile } from '../database/entities/staff-profile.entity';
 import { Role, RoleEnum } from '../database/entities/role.entity';
 import { RefreshToken } from '../database/entities/refresh-token.entity';
 import { AuditLog } from '../database/entities/audit-log.entity';
-import { EventsService } from '../events/events.service';
 import { runWithRequestContext } from '../common/audit/request-context';
 import type { Request } from 'express';
 
@@ -19,7 +18,6 @@ describe('StaffService', () => {
   let roleRepo: any;
   let refreshTokenRepo: any;
   let auditLogRepo: any;
-  let eventsService: any;
 
   beforeEach(async () => {
     userRepo = {
@@ -53,13 +51,6 @@ describe('StaffService', () => {
       save: jest.fn().mockResolvedValue({}),
     };
 
-    eventsService = {
-      publishStaffCreated: jest.fn().mockResolvedValue(undefined),
-      publishStaffRolesUpdated: jest.fn().mockResolvedValue(undefined),
-      publishStaffStatusChanged: jest.fn().mockResolvedValue(undefined),
-      publishStaffDeleted: jest.fn().mockResolvedValue(undefined),
-    };
-
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StaffService,
@@ -68,7 +59,6 @@ describe('StaffService', () => {
         { provide: getRepositoryToken(Role), useValue: roleRepo },
         { provide: getRepositoryToken(RefreshToken), useValue: refreshTokenRepo },
         { provide: getRepositoryToken(AuditLog), useValue: auditLogRepo },
-        { provide: EventsService, useValue: eventsService },
       ],
     }).compile();
 
@@ -100,7 +90,7 @@ describe('StaffService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('debería registrar un nuevo miembro del personal y publicar evento en RabbitMQ sin restaurantId', async () => {
+    it('debería registrar un nuevo miembro del personal', async () => {
       roleRepo.find.mockResolvedValue([{ id: '1', code: RoleEnum.MESERO, name: RoleEnum.MESERO }]);
       staffProfileRepo.count.mockResolvedValue(0);
       staffProfileRepo.findOne.mockResolvedValue(null);
@@ -116,15 +106,6 @@ describe('StaffService', () => {
       expect(result).toHaveProperty('temporaryPassword');
       expect(userRepo.save).toHaveBeenCalled();
       expect(staffProfileRepo.save).toHaveBeenCalled();
-      expect(eventsService.publishStaffCreated).toHaveBeenCalledWith(
-        expect.objectContaining({
-          staffId: 'M000001',
-          roles: [RoleEnum.MESERO],
-        }),
-      );
-      expect(eventsService.publishStaffCreated).not.toHaveBeenCalledWith(
-        expect.objectContaining({ restaurantId: expect.anything() }),
-      );
     });
 
     it('[SEC #14] guarda solo el hash de la contraseña temporal y la devuelve una vez', async () => {
@@ -389,7 +370,7 @@ describe('StaffService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('debería actualizar roles y publicar evento a RabbitMQ', async () => {
+    it('debería actualizar roles e invalidar los tokens anteriores', async () => {
       const user = {
         id: 'usr-1',
         isActive: true,
@@ -412,12 +393,6 @@ describe('StaffService', () => {
       expect(result.roles).toEqual([RoleEnum.MESERO, RoleEnum.HOST]);
       // [SEC #15] los tokens con los roles anteriores dejan de valer
       expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ tokenVersion: 1 }));
-      expect(eventsService.publishStaffRolesUpdated).toHaveBeenCalledWith(
-        expect.objectContaining({
-          staffId: 'M000001',
-          roles: [RoleEnum.MESERO, RoleEnum.HOST],
-        }),
-      );
     });
   });
 
@@ -447,12 +422,6 @@ describe('StaffService', () => {
       expect(refreshTokenRepo.update).toHaveBeenCalledWith(
         { userId: 'usr-1', isRevoked: false },
         { isRevoked: true },
-      );
-      expect(eventsService.publishStaffStatusChanged).toHaveBeenCalledWith(
-        expect.objectContaining({
-          staffId: 'M000001',
-          isActive: false,
-        }),
       );
     });
   });
@@ -597,10 +566,6 @@ describe('StaffService', () => {
       expect(refreshTokenRepo.delete).toHaveBeenCalledWith({ userId: 'usr-1' });
       expect(staffProfileRepo.delete).toHaveBeenCalledWith({ userId: 'usr-1' });
       expect(userRepo.delete).toHaveBeenCalledWith({ id: 'usr-1' });
-      expect(eventsService.publishStaffDeleted).toHaveBeenCalledWith({
-        userId: 'usr-1',
-        staffId: 'M000001',
-      });
     });
   });
 
