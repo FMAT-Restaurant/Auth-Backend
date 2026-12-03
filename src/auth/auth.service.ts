@@ -7,7 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, Like, Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'node:crypto';
@@ -437,7 +437,10 @@ export class AuthService {
       }
       await this.staffProfileRepo.save(user.staffProfile);
     } else {
-      const count = await this.staffProfileRepo.count();
+      // Consecutivo solo entre los ADM###### (OBS-M-01), no entre todo el personal.
+      const count = await this.staffProfileRepo.count({
+        where: { staffId: Like(`ADM${'_'.repeat(6)}`) },
+      });
       let staffId = `ADM${String(count + 1).padStart(6, '0')}`;
       const existing = await this.staffProfileRepo.findOne({ where: { staffId } });
       if (existing) {

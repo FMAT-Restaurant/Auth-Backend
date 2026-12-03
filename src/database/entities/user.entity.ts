@@ -26,25 +26,25 @@ export enum PasswordStatus {
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ type: 'varchar', length: 20, default: UserType.STAFF })
-  userType: UserType;
+  userType!: UserType;
 
   @Column({ type: 'varchar', length: 150, nullable: true })
-  email: string | null;
+  email!: string | null;
 
   @Column({ type: 'varchar', length: 255 })
-  passwordHash: string;
+  passwordHash!: string;
 
   @Column({ type: 'varchar', length: 20, default: PasswordStatus.ACTIVE })
-  passwordStatus: PasswordStatus;
+  passwordStatus!: PasswordStatus;
 
   @Column({ type: 'boolean', default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @Column({ type: 'boolean', default: false })
-  passwordResetRequested: boolean;
+  passwordResetRequested!: boolean;
 
   /**
    * Versión de las sesiones del usuario. Va dentro del access token (claim `tv`)
@@ -52,19 +52,19 @@ export class User {
    * contraseña y cerrar sesión: los access tokens anteriores dejan de servir.
    */
   @Column({ type: 'int', default: 0 })
-  tokenVersion: number;
+  tokenVersion!: number;
 
   @CreateDateColumn({ type: 'timestamp' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamp' })
-  updatedAt: Date;
+  updatedAt!: Date;
 
   @OneToOne(() => StaffProfile, (profile) => profile.user, {
     cascade: true,
     eager: true,
   })
-  staffProfile: StaffProfile;
+  staffProfile!: StaffProfile;
 
   @ManyToMany(() => Role, { eager: true })
   @JoinTable({
@@ -72,8 +72,8 @@ export class User {
     joinColumn: { name: 'userId', referencedColumnName: 'id' },
     inverseJoinColumn: { name: 'roleCode', referencedColumnName: 'code' },
   })
-  roles: Role[];
+  roles!: Role[];
 
   @OneToMany(() => RefreshToken, (token) => token.user)
-  refreshTokens: RefreshToken[];
+  refreshTokens!: RefreshToken[];
 }

@@ -7,13 +7,13 @@ export class UpdateProfileDto {
   @IsNotEmpty({ message: 'El nombre es obligatorio' })
   @MaxLength(100, { message: 'El nombre no puede exceder 100 caracteres' })
   @IsPersonName()
-  firstName: string;
+  firstName!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Los apellidos son obligatorios' })
   @MaxLength(100, { message: 'Los apellidos no pueden exceder 100 caracteres' })
   @IsPersonName()
-  lastName: string;
+  lastName!: string;
 
   @IsString()
   @IsOptional()

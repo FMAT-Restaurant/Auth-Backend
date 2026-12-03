@@ -25,7 +25,7 @@
                   "pm.test('Servicio saludable', () => {",
                   "  const body = pm.response.json();",
                   "  pm.expect(body.status).to.eql('healthy');",
-                  "  pm.expect(body.dependencies.rabbitmq).to.eql('disabled');",
+                  "  pm.expect(body).to.not.have.property('dependencies');",
                   "});",
                   "pm.test('Cabeceras de seguridad (helmet)', () => {",
                   "  pm.response.to.have.header('X-Content-Type-Options', 'nosniff');",

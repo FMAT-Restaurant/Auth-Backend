@@ -1,3 +1,4 @@
+import { Like } from 'typeorm';
 /**
  * Ramas de StaffService que no cubrían las demás pruebas (#35): 404 por
  * empleado inexistente, búsqueda por UUID o Staff ID, prefijos de Staff ID y
@@ -12,7 +13,6 @@ import { StaffProfile } from '../database/entities/staff-profile.entity';
 import { Role, RoleEnum } from '../database/entities/role.entity';
 import { RefreshToken } from '../database/entities/refresh-token.entity';
 import { AuditLog } from '../database/entities/audit-log.entity';
-import { EventsService } from '../events/events.service';
 
 type Mock = jest.Mock;
 
@@ -55,10 +55,6 @@ describe('StaffService: ramas adicionales', () => {
         {
           provide: getRepositoryToken(AuditLog),
           useValue: { create: jest.fn((e) => e), save: jest.fn().mockResolvedValue({}) },
-        },
-        {
-          provide: EventsService,
-          useValue: { publishStaffCreated: jest.fn().mockResolvedValue(undefined) },
         },
       ],
     }).compile();
@@ -114,6 +110,24 @@ describe('StaffService: ramas adicionales', () => {
     roleRepo.find.mockResolvedValue([{ code, isAssignable: true }]);
     const result = await service.createStaff({ firstName: 'A', lastName: 'B', roles: [code] });
     expect(result.staffId).toMatch(new RegExp(`^${prefix}\\d{6}$`));
+  });
+
+  it('[OBS-M-01] el consecutivo se cuenta solo entre los Staff ID del mismo prefijo', async () => {
+    roleRepo.find.mockResolvedValue([{ code: RoleEnum.ALMACENISTA, isAssignable: true }]);
+    staffProfileRepo.count.mockResolvedValue(0);
+    staffProfileRepo.findOne.mockResolvedValue(null);
+
+    const result = await service.createStaff({
+      firstName: 'A',
+      lastName: 'B',
+      roles: [RoleEnum.ALMACENISTA],
+    });
+
+    const prefix = result.staffId.charAt(0);
+    expect(result.staffId).toBe(`${prefix}000001`);
+    expect(staffProfileRepo.count).toHaveBeenCalledWith({
+      where: { staffId: Like(`${prefix}______`) },
+    });
   });
 
   it('si el siguiente Staff ID ya existe, prueba con el siguiente número', async () => {

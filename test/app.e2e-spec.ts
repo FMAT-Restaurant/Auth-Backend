@@ -1,45 +1,36 @@
 /**
  * Pruebas e2e por HTTP (supertest) de la capa web del servicio: rutas públicas,
  * cabeceras de seguridad y CORS, con la misma configuración que main.ts.
- * No necesitan base de datos ni broker: las dependencias externas se simulan.
+ * No necesitan base de datos: las dependencias externas se simulan.
  */
 import { Test } from '@nestjs/testing';
-import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import * as request from 'supertest';
 
 import { AppController } from '../src/app.controller';
 import { AppService } from '../src/app.service';
-import { EventsService } from '../src/events/events.service';
 import { applySecurity } from '../src/common/security/security.config';
 import { requestContextMiddleware } from '../src/common/audit/request-context';
+import { buildValidationPipe } from '../src/common/validation/validation-pipe.config';
 
 describe('Auth-Backend (e2e)', () => {
   let app: NestExpressApplication;
-  let brokerStatus: 'connected' | 'disconnected' | 'disabled';
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [
-        AppService,
-        { provide: EventsService, useValue: { getStatus: () => brokerStatus } },
-      ],
+      providers: [AppService],
     }).compile();
 
     app = moduleRef.createNestApplication<NestExpressApplication>();
     app.use(requestContextMiddleware);
     applySecurity(app);
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(buildValidationPipe());
     await app.init();
   });
 
   afterAll(async () => {
     await app.close();
-  });
-
-  beforeEach(() => {
-    brokerStatus = 'disabled';
   });
 
   it('GET / identifica el servicio', async () => {
@@ -49,20 +40,13 @@ describe('Auth-Backend (e2e)', () => {
     );
   });
 
-  it('GET /health responde healthy con uptime y RabbitMQ deshabilitado', async () => {
+  it('GET /health responde healthy con uptime y sin dependencias de broker', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
     expect(res.body).toEqual({
       status: 'healthy',
       timestamp: expect.any(String),
       uptime: expect.any(Number),
-      dependencies: { rabbitmq: 'disabled' },
     });
-  });
-
-  it('GET /health responde degraded si RabbitMQ está configurado y caído', async () => {
-    brokerStatus = 'disconnected';
-    const res = await request(app.getHttpServer()).get('/health').expect(200);
-    expect(res.body.status).toBe('degraded');
   });
 
   it('envía cabeceras de seguridad y no revela la tecnología', async () => {

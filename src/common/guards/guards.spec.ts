@@ -140,6 +140,7 @@ describe('Guards, JwtStrategy y Utilidades', () => {
       roles: ['MESERO'],
       mustChangePassword: false,
       tv: 0,
+      exp: Math.floor(Date.now() / 1000) + 900,
       ...overrides,
     });
 
@@ -181,6 +182,17 @@ describe('Guards, JwtStrategy y Utilidades', () => {
 
     it('debería lanzar UnauthorizedException si falta sub en el payload', async () => {
       await expect(strategy.validate(payload({ sub: '' }))).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('[DEF-M-02] rechaza un token firmado sin claim exp', async () => {
+      userRepo.findOne.mockResolvedValue(activeUser());
+      const sinExp: Record<string, unknown> = payload();
+      delete sinExp.exp;
+      await expect(strategy.validate(sinExp as any)).rejects.toThrow('falta la expiración');
+      await expect(strategy.validate(payload({ exp: '9999999999' }))).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(userRepo.findOne).not.toHaveBeenCalled();
     });
 
     it('[SEC #15] rechaza el token si el usuario fue desactivado', async () => {
