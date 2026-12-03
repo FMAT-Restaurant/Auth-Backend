@@ -3,23 +3,23 @@ import { Entity, Column, PrimaryGeneratedColumn, CreateDateColumn } from 'typeor
 @Entity('audit_logs')
 export class AuditLog {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Column({ type: 'uuid', nullable: true })
-  userId: string | null;
+  userId!: string | null;
 
   @Column({ type: 'varchar', length: 100 })
-  action: string;
+  action!: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
-  ipAddress: string | null;
+  ipAddress!: string | null;
 
   @Column({ type: 'text', nullable: true })
-  userAgent: string | null;
+  userAgent!: string | null;
 
   @Column({ type: 'text', nullable: true })
-  details: string | null;
+  details!: string | null;
 
   @CreateDateColumn({ type: 'timestamp' })
-  createdAt: Date;
+  createdAt!: Date;
 }

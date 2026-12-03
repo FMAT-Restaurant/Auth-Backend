@@ -4,24 +4,24 @@ import { User } from './user.entity';
 @Entity('staff_profiles')
 export class StaffProfile {
   @PrimaryColumn({ type: 'uuid' })
-  userId: string;
+  userId!: string;
 
   @OneToOne(() => User, (user) => user.staffProfile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
-  user: User;
+  user!: User;
 
   @Column({ type: 'varchar', length: 10, unique: true })
-  staffId: string;
+  staffId!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  firstName: string;
+  firstName!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  lastName: string;
+  lastName!: string;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
-  phone: string;
+  phone!: string;
 
   @CreateDateColumn({ type: 'timestamp' })
-  hiredAt: Date;
+  hiredAt!: Date;
 }

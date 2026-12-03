@@ -47,6 +47,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!payload.sub) {
       throw new UnauthorizedException('Token inválido: Faltan claims requeridos');
     }
+    // passport-jwt solo comprueba la expiración si el token trae "exp"; un token
+    // firmado sin "exp" no caducaría nunca, así que se rechaza (DEF-M-02).
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      throw new UnauthorizedException('Token inválido: falta la expiración');
+    }
 
     const user = await this.userRepo.findOne({ where: { id: payload.sub } });
     if (!user?.isActive) {

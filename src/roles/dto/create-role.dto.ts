@@ -13,7 +13,7 @@ export class CreateRoleDto {
   @IsString()
   @IsNotEmpty({ message: 'El nombre del rol es obligatorio' })
   @MaxLength(100, { message: 'El nombre del rol no puede exceder 100 caracteres' })
-  name: string;
+  name!: string;
 
   @IsString()
   @IsOptional()
@@ -34,5 +34,5 @@ export class CreateRoleDto {
   @ArrayMaxSize(100, { message: 'Demasiados permisos' })
   @IsString({ each: true, message: 'Cada permiso debe ser una cadena válida' })
   @MaxLength(100, { each: true, message: 'Cada permiso puede tener hasta 100 caracteres' })
-  permissions: string[];
+  permissions!: string[];
 }

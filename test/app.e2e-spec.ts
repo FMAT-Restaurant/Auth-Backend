@@ -4,7 +4,6 @@
  * No necesitan base de datos: las dependencias externas se simulan.
  */
 import { Test } from '@nestjs/testing';
-import { ValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import * as request from 'supertest';
 
@@ -12,6 +11,7 @@ import { AppController } from '../src/app.controller';
 import { AppService } from '../src/app.service';
 import { applySecurity } from '../src/common/security/security.config';
 import { requestContextMiddleware } from '../src/common/audit/request-context';
+import { buildValidationPipe } from '../src/common/validation/validation-pipe.config';
 
 describe('Auth-Backend (e2e)', () => {
   let app: NestExpressApplication;
@@ -25,7 +25,7 @@ describe('Auth-Backend (e2e)', () => {
     app = moduleRef.createNestApplication<NestExpressApplication>();
     app.use(requestContextMiddleware);
     applySecurity(app);
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(buildValidationPipe());
     await app.init();
   });
 

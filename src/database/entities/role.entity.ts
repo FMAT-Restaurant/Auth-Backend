@@ -14,20 +14,20 @@ export enum RoleEnum {
 @Entity('roles')
 export class Role {
   @PrimaryColumn({ type: 'varchar', length: 50 })
-  code: RoleEnum | string;
+  code!: RoleEnum | string;
 
   @Column({ type: 'varchar', length: 100 })
-  name: string;
+  name!: string;
 
   @Column({ type: 'text', nullable: true })
-  description: string;
+  description!: string;
 
   @Column({ type: 'boolean', default: true })
-  isAssignable: boolean;
+  isAssignable!: boolean;
 
   @Column('simple-array', { nullable: true })
-  permissions: string[];
+  permissions!: string[];
 
   @Column({ type: 'boolean', default: false })
-  isSystemRole: boolean;
+  isSystemRole!: boolean;
 }

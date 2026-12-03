@@ -1,4 +1,4 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import request = require('supertest');
@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { buildAuthThrottlers } from '../common/security/rate-limit.config';
 import { applySecurity } from '../common/security/security.config';
+import { buildValidationPipe } from '../common/validation/validation-pipe.config';
 
 /**
  * Verifica que el login tenga límite de intentos (protección contra fuerza bruta).
@@ -33,7 +34,7 @@ describe('[SEC] Límite de intentos en endpoints públicos de Auth', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    app.useGlobalPipes(buildValidationPipe());
     await app.init();
   });
 
@@ -115,7 +116,7 @@ describe('[SEC #17] Límite de intentos por cuenta y proxies de confianza', () =
 
     const nestApp = moduleRef.createNestApplication<NestExpressApplication>();
     applySecurity(nestApp);
-    nestApp.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    nestApp.useGlobalPipes(buildValidationPipe());
     await nestApp.init();
     app = nestApp;
   });
