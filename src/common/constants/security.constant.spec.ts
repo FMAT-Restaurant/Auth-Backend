@@ -1,3 +1,4 @@
+import { AuthController } from '../../auth/auth.controller';
 import * as bcrypt from 'bcrypt';
 import { BCRYPT_COST, JWT_AUDIENCE } from './security.constant';
 import { refreshTokenTtlMs } from '../../auth/auth.service';
@@ -44,6 +45,17 @@ describe('[SEC] Constantes y configuración de seguridad', () => {
       const rolesGuards = Reflect.getMetadata('__guards__', RolesController) || [];
       expect(staffGuards).toContain(TemporaryPasswordGuard);
       expect(rolesGuards).toContain(TemporaryPasswordGuard);
+    });
+
+    it('[DEF-M-14] protege PATCH /auth/profile y DELETE /auth/account', () => {
+      const proto = AuthController.prototype;
+      for (const handler of [proto.updateProfile, proto.deleteAccount]) {
+        expect(Reflect.getMetadata('__guards__', handler)).toContain(TemporaryPasswordGuard);
+      }
+      // /me, /logout y el cambio de contraseña inicial siguen permitidos.
+      for (const handler of [proto.getMe, proto.logout]) {
+        expect(Reflect.getMetadata('__guards__', handler)).not.toContain(TemporaryPasswordGuard);
+      }
     });
   });
 });

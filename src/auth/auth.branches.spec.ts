@@ -235,7 +235,9 @@ describe('JwtStrategy: usuario sin roles cargados', () => {
       }),
     };
     const strategy = new JwtStrategy(configService, userRepo as never);
-    await expect(strategy.validate({ sub: 'u1', staffId: 'M1' } as never)).resolves.toEqual(
+    await expect(
+      strategy.validate({ sub: 'u1', staffId: 'M1', exp: 9999999999 } as never),
+    ).resolves.toEqual(
       expect.objectContaining({ roles: [], permissions: [], mustChangePassword: true }),
     );
   });

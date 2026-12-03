@@ -23,6 +23,7 @@ import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { TemporaryPasswordGuard } from '../common/guards/temporary-password.guard';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 export const REFRESH_TOKEN_COOKIE = 'fmat_refresh_token';
@@ -177,13 +178,15 @@ export class AuthController {
     return this.authService.getMe(userId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Con contraseña temporal responde 403 PASSWORD_CHANGE_REQUIRED, igual que
+  // Kong, aunque se llame directo al servicio (DEF-M-14).
+  @UseGuards(JwtAuthGuard, TemporaryPasswordGuard)
   @Patch('profile')
   async updateProfile(@CurrentUser('userId') userId: string, @Body() dto: UpdateProfileDto) {
     return this.authService.updateProfile(userId, dto);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, TemporaryPasswordGuard)
   @Delete('account')
   @HttpCode(HttpStatus.OK)
   async deleteAccount(
